@@ -4,8 +4,11 @@ import { authOptions } from "../../auth/[...nextauth]/options";
 import dbConnect from "@/lib/dbConnect";
 import mongoose from "mongoose";
 
-export async function DELETE(request: Request, { params }: { params: { messageId: string } }) {
-    const { messageId } = params;
+export async function DELETE(
+    request: Request,
+    { params }: { params: Promise<{ messageId: string }> }
+) {
+    const { messageId } = await params;
 
     // Validate messageId format
     if (!mongoose.Types.ObjectId.isValid(messageId)) {

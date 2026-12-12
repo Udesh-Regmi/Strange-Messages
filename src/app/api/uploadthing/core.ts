@@ -1,13 +1,16 @@
 import { createUploadthing, type FileRouter } from "uploadthing/next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { ensureUploadThingSecret } from "@/lib/uploadthing-env";
+
+ensureUploadThingSecret();
 
 const f = createUploadthing();
 
 export const ourFileRouter = {
-    birthdayImageUploader: f({
+    wishImageUploader: f({
         image: {
-            maxFileSize: "4MB",
+            maxFileSize: "8MB",
             maxFileCount: 5
         }
     })

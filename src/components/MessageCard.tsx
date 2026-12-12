@@ -1,103 +1,127 @@
 "use client";
-import React from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Button } from "./ui/button";
-import { X } from "lucide-react";
-import { Message } from "@/model/User";
-import { useToast } from "@/hooks/use-toast";
+
 import axios from "axios";
-import { ApiResponse } from "@/types/ApiResponse";
+import { Quote, Trash2 } from "lucide-react";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { useToast } from "@/hooks/use-toast";
+import type { Message } from "@/model/User";
+import type { ApiResponse } from "@/types/ApiResponse";
+import { copy } from "@/config/copy";
+import { cn } from "@/lib/utils";
 
 type MessageCardProps = {
-    message: Message;
-    onMessageDelete: (messageId: string) => void;
+  message: Message;
+  onMessageDelete: (messageId: string) => void;
+  className?: string;
 };
 
-const MessageCard = ({ message, onMessageDelete }: MessageCardProps) => {
-    const { toast } = useToast();
+export default function MessageCard({
+  message,
+  onMessageDelete,
+  className,
+}: MessageCardProps) {
+  const { toast } = useToast();
 
-    const handleDeleteConfirm = async () => {
-        try {
-            const response = await axios.delete<ApiResponse>(`/api/delete-message/${message._id}`);
-            if (response.data.success) {
-                const messageid = message._id as string; // Cast to string
-                toast({
-                    title: response.data.message,
-                    variant: "default",
-                });
-                onMessageDelete(messageid);
-            } else {
-                toast({
-                    title: "Error deleting message",
-                    description: response.data.message,
-                    variant: "destructive"
-                });
-            }
-        } catch (error) {
-            console.error("Error deleting message:", error);
-            toast({
-                title: "Error deleting message",
-                description: "An error occurred while trying to delete the message.",
-                variant: "destructive"
-            });
-        }
-    };
-    
+  const handleDeleteConfirm = async () => {
+    try {
+      const response = await axios.delete<ApiResponse>(
+        `/api/delete-message/${message._id}`
+      );
 
-    return (
-<Card className="relative bg-white text-black border border-gray-300 rounded-lg shadow-md transition transform hover:scale-105 hover:shadow-xl hover:border-blue-400 duration-300">
-<AlertDialog>
-                <AlertDialogTrigger asChild>
-                    <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="absolute top-2 right-2 text-red-800 hover:text-red-500 transition-colors"
-                        aria-label="Delete message"
-                    >
-                        <X className="w-4 h-4" />
-                    </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Delete this message?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This action cannot be undone. This will permanently delete this message.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleDeleteConfirm}>Delete</AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-            <CardHeader className="flex justify-between items-start">
-                <div>
-                    <CardTitle className="text-lg font-semibold font-sans">
-                        {message.content.length > 50 ? `${message.content.substring(0, 50)}...` : message.content}
-                    </CardTitle>
-                    <CardDescription className="text-sm text-gray-800 font-sans">
-                        Received on: {new Date(message.createdAt).toLocaleString()}
-                    </CardDescription>
-                </div>
-            </CardHeader>
-            <CardContent className="pt-2">
-                <p className="text-sm text-gray-600 font-sans">
-                    {message.content}
-                </p>
-            </CardContent>
-        </Card>
-    );
-};
+      if (response.data.success) {
+        toast({
+          title: response.data.message,
+          variant: "default",
+        });
+        onMessageDelete(message._id.toString());
+      } else {
+        toast({
+          title: copy.messageCard.errorTitle,
+          description: response.data.message,
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Error deleting message:", error);
+      toast({
+        title: copy.messageCard.errorTitle,
+        description: copy.messageCard.errorBody,
+        variant: "destructive",
+      });
+    }
+  };
 
-export default MessageCard;
+  return (
+    <Card
+      className={cn(
+        "group relative overflow-hidden rounded-lg border-border bg-card p-5 shadow-card card-hover",
+        className
+      )}
+    >
+      <Quote className="absolute -right-2 -top-2 size-16 text-foreground/5" aria-hidden />
+
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <span className="inline-flex size-8 items-center justify-center rounded-full bg-surface-muted text-muted-foreground">
+            <Quote className="size-4" />
+          </span>
+          {copy.messageCard.label}
+        </div>
+
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+              aria-label={copy.messageCard.deleteLabel}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{copy.messageCard.deleteTitle}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {copy.messageCard.deleteBody}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{copy.common.cancel}</AlertDialogCancel>
+              <AlertDialogAction onClick={handleDeleteConfirm}>
+                {copy.common.delete_}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+
+      <p className="mt-4 whitespace-pre-wrap text-[15px] leading-7 text-foreground/90">
+        {message.content}
+      </p>
+
+      <p className="mt-4 text-xs text-muted-foreground">
+        {copy.messageCard.receivedPrefix}{" "}
+        {new Date(message.createdAt).toLocaleString("en", {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })}
+      </p>
+    </Card>
+  );
+}

@@ -1,109 +1,251 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { useSession } from "next-auth/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AutoFeatureIntro } from "@/components/intro/FeatureIntro";
+import { PageHelp } from "@/components/intro/PageHelp";
 import Link from "next/link";
-import React from "react";
-import testmessages from "@/testjson.json";
-import Image from "next/image";
-import {
-  Carousel,
-  CarouselItem,
-  CarouselContent,
-  CarouselPrevious,
-  CarouselNext,
-} from "@/components/ui/carousel";
-import Autoplay from "embla-carousel-autoplay";
-import { AspectRatio } from "@/components/ui/aspect-ratio";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowRight, Gift, RefreshCw, Search, Sparkles, Users } from "lucide-react";
 
-const Feed = () => {
-  const { data: session } = useSession();
+import { WishPreviewCard } from "@/components/wishes/WishPreviewCard";
+import { EmptyState } from "@/components/site/EmptyState";
+import { ErrorState } from "@/components/site/ErrorState";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useCopy } from "@/components/i18n/LanguageProvider";
+import { occasionLabels, occasionValues } from "@/config/celebrations";
+import { copy } from "@/config/copy";
+import { routes } from "@/config/site";
+import { useWishes } from "@/hooks/use-wishes";
+import { listItem } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 
-  if (!session || !session.user) {
-    return (
-      <div className="bg-gradient-to-r from-indigo-50 via-indigo-100 to-indigo-200 text-black flex items-center justify-center min-h-screen">
-        <div className="text-center p-8 rounded-lg shadow-lg bg-white">
-          <p className="text-xl font-semibold mb-4 text-indigo-900">
-            Please login to proceed to Feed
-          </p>
-          <Link href="/sign-up">
-            <Button className="ml-2 bg-indigo-600 text-white hover:bg-indigo-700 transition duration-300">
-              Sign Up
-            </Button>
-          </Link>
+type SortId = "new" | "loved";
+
+function FeedSkeleton() {
+  return (
+    <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
+      {Array.from({ length: 6 }).map((_, index) => (
+        <div key={index} className="overflow-hidden rounded-lg border border-border bg-card">
+          <Skeleton className="h-52 w-full rounded-none" />
+          <div className="space-y-3 p-5">
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-4/5" />
+          </div>
         </div>
-      </div>
+      ))}
+    </div>
+  );
+}
+
+export default function FeedPage() {
+  const t = useCopy();
+  const [sort, setSort] = useState<SortId>("new");
+  const [occasion, setOccasion] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const { wishes, isLoading, isLoadingMore, error, refresh, loadMore, hasMore } = useWishes({
+    sort,
+    occasion,
+    limit: 24,
+  });
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  // Search only ever matches the public message text (+ occasion label).
+  const filteredWishes = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return wishes;
+    return wishes.filter(
+      (w) =>
+        w.description.toLowerCase().includes(q) ||
+        (w.occassionLabel ?? "").toLowerCase().includes(q)
     );
-  }
+  }, [wishes, query]);
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && hasMore && !isLoading) void loadMore();
+      },
+      { rootMargin: "600px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, isLoading, loadMore]);
+
+  const sortTabs: { id: SortId; label: string }[] = [
+    { id: "new", label: copy.feedSort.newLabel },
+    { id: "loved", label: copy.feedSort.lovedLabel },
+  ];
 
   return (
-    <main className="flex flex-col items-center min-h-screen bg-gradient-to-r from-indigo-50 via-indigo-100 to-indigo-200 text-indigo-900 p-4">
-      {/* Add User Button */}
-      <div className="self-end p-4">
-        <Link href='/feed/connections'>
-        <Button className="bg-indigo-600 text-white hover:bg-indigo-700 transition duration-300">
-          Add User
-        </Button>
-        </Link>
-      </div>
-
-      {/* Center Card Carousel */}
-      <div className="w-full max-w-4xl space-y-6">
-        <div className="text-center p-8 rounded-lg shadow-lg bg-white mb-8">
-          <h1 className="text-5xl font-bold mb-6 text-black">Welcome to Feed </h1>
-          <p className="text-lg font-medium mb-4 text-black">
-           ............This page is not fully  functional yet............
-          </p>
+    <div className="container-page py-10 sm:py-14">
+      <AutoFeatureIntro feature="shared-wishes" />
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="space-y-4">
+          <Badge variant="brand" className="rounded-full px-3 py-1">
+            <Users className="size-3" aria-hidden />
+            {t.feed.eyebrow}
+          </Badge>
+          <div className="space-y-2">
+            <div className="flex items-start gap-2">
+              <h1 className="text-balance font-display text-h1" data-tour="shared-wishes">{t.feed.title}</h1>
+              <PageHelp feature="shared-wishes" />
+            </div>
+            <p className="max-w-2xl text-pretty text-base leading-7 text-muted-foreground">
+              {t.feed.bodyPrefix}{" "}
+              <Link href={routes.wishCreate} className="font-medium text-primary underline-offset-4 hover:underline">
+                {t.feed.bodyLink}
+              </Link>{" "}
+              {t.feed.bodySuffix}
+            </p>
+          </div>
         </div>
 
-        {/* Grid Layout for Carousels */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-          {testmessages.map((user, userIndex) => (
-            <div
-              key={userIndex}
-              className="flex justify-center items-center"
-            >
-              <Carousel
-                plugins={[Autoplay({ delay: Math.floor(Math.random() * 3000 + 7000) })
-                ]}
-                className="w-full max-w-md"
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="rounded-md">
+            <Link href={routes.connections}>
+              <Users className="size-4" aria-hidden />
+              {t.feed.connections}
+            </Link>
+          </Button>
+          <Button asChild className="rounded-md">
+            <Link href={routes.wishCreate}>
+              <Sparkles className="size-4" aria-hidden />
+              {t.feed.createWish}
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-10 flex flex-col gap-4 rounded-lg border border-border bg-card p-4 shadow-card">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={copy.feed.searchInMessage}
+              className="h-10 rounded-full border-border bg-surface-muted pl-9"
+              aria-label="Search wish messages"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Sort wishes">
+            {sortTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={sort === tab.id}
+                onClick={() => setSort(tab.id)}
+                className={cn(
+                  "rounded-full px-3.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  sort === tab.id && "bg-foreground text-background hover:bg-foreground hover:text-background"
+                )}
               >
-                <CarouselContent>
-                  {user.messages.map((message, msgIndex) => (
-                    <CarouselItem key={msgIndex}>
-                      <Card className="bg-gray-800 overflow-hidden bg-cover">
-                        <AspectRatio ratio={1 / 1}>
-                          <Image
-                            src={user.photo}
-                            alt={user.title}
-                            fill
-                            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                            className="object-cover rounded-t-md"
-                          />
-                          <div className="absolute inset-0 bg-black bg-opacity-50 flex flex-col justify-end p-4">
-                            <h2 className="text-xl font-bold text-white mb-2">
-                              {user.title}
-                            </h2>
-                            <p className="text-sm text-gray-200">{message}</p>
-                            <span className="text-xs text-gray-400 mt-2">
-                              {user.receivedAt}
-                            </span>
-                          </div>
-                        </AspectRatio>
-                      </Card>
-                    </CarouselItem>
-                  ))}
-                </CarouselContent>
-                <CarouselPrevious className="text-black hover:text-slate-600 border border-gray-400 left-2" />
-                <CarouselNext className="text-black hover:text-slate-600 border border-gray-400 right-2" />
-              </Carousel>
-            </div>
+                {tab.label}
+              </button>
+            ))}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 rounded-md"
+              onClick={() => void refresh()}
+              disabled={isLoading}
+              aria-label={copy.feed.refreshLabel}
+            >
+              <RefreshCw className={cn("size-4", isLoading && "animate-spin")} aria-hidden />
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Filter by occasion">
+          <button
+            type="button"
+            onClick={() => setOccasion(null)}
+            aria-pressed={occasion === null}
+            className={cn(
+              "rounded-full px-3 py-1 text-caption font-medium text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              occasion === null && "bg-foreground text-background hover:bg-foreground"
+            )}
+          >
+            {copy.feedSort.allOccasions}
+          </button>
+          {occasionValues.map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setOccasion(occasion === value ? null : value)}
+              aria-pressed={occasion === value}
+              className={cn(
+                "rounded-full px-3 py-1 text-caption font-medium text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                occasion === value && "bg-foreground text-background hover:bg-foreground"
+              )}
+            >
+              {occasionLabels[value]}
+            </button>
           ))}
         </div>
       </div>
-    </main>
-  );
-};
 
-export default Feed;
+      <div className="mt-8">
+        {isLoading ? (
+          <FeedSkeleton />
+        ) : error ? (
+          <ErrorState message={error} onRetry={() => void refresh()} />
+        ) : filteredWishes.length === 0 ? (
+          <EmptyState
+            icon={Gift}
+            title={wishes.length === 0 ? t.feed.emptyTitle : t.feed.noMatchTitle}
+            body={wishes.length === 0 ? t.feed.emptyBody : t.feed.noMatchBody}
+          >
+            <Button asChild className="mt-6 rounded-md">
+              <Link href={routes.wishCreate}>
+                {wishes.length === 0 ? t.feed.createFirst : t.feed.createWish}
+                <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </Button>
+          </EmptyState>
+        ) : (
+          <>
+            <motion.div layout className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              <AnimatePresence mode="popLayout">
+                {filteredWishes.map((wish) => (
+                  <motion.div
+                    key={wish.publicId}
+                    layout
+                    variants={listItem}
+                    initial="hidden"
+                    animate="show"
+                    exit="exit"
+                  >
+                    <WishPreviewCard wish={wish} className="h-full" />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </motion.div>
+
+            <div ref={sentinelRef} className="mt-8 flex flex-col items-center gap-3">
+              {isLoadingMore ? (
+                <>
+                  <FeedSkeleton />
+                  <p className="text-caption text-muted-foreground">{copy.feedSort.loadingMore}</p>
+                </>
+              ) : hasMore ? (
+                <Button type="button" variant="outline" className="rounded-md" onClick={() => void loadMore()}>
+                  {copy.feedSort.loadMore}
+                </Button>
+              ) : (
+                <p className="text-caption text-muted-foreground">{copy.feedSort.ended}</p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -134,7 +134,7 @@ Please read our [Contributing Guide](CONTRIBUTING.md) for more details.
 ## ⚠️ Known Issues
 
 - **Issue with vercel**
-There are some issues while logging in first time and want to access the birthday card the image upload is not working on first try 
+There are some issues while logging in first time and want to access the wish the image upload is not working on first try 
 
 ---
 

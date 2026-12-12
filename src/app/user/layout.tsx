@@ -1,17 +1,16 @@
-export const metadata = {
-  title: 'Anonymous Message',
-  description: 'Send Anonymous messages to the user just by registering to the page without revealing your identity...',
+import type { Metadata } from "next";
 
-}
+import { AppShell } from "@/components/layout/AppShell";
 
-export default function RootLayout({
+export const metadata: Metadata = {
+  title: "Send a message — Strange Messages",
+  description: "Send an anonymous message. The sender is never shown.",
+};
+
+export default function UserLayout({
   children,
 }: {
-  children: React.ReactNode
+  children: React.ReactNode;
 }) {
-  return (
-    <div className="user-container">
-      {children}
-    </div>
-  )
+  return <AppShell>{children}</AppShell>;
 }

@@ -4,7 +4,7 @@ export interface ApiResponse {
     success: boolean; 
     message : string; 
     wishId?: string;
-    birthdayWish?: any;
+    wish?: import("./wish").WishPreviewData;
     isAcceptingMessages?: boolean; 
     messages ?: Array<Message>
 

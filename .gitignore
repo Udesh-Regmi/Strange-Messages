@@ -38,3 +38,24 @@ yarn-error.log*
 next-env.d.ts
 
 .gitignore
+.metrics-token
+k6/data-seeds.json
+backups/
+
+# Local-only tooling (not deployed to Vercel / not pushed to GitHub)
+Dockerfile
+docker-compose.yml
+docker-compose.*.yml
+.dockerignore
+ops/
+k6/
+tests/
+test-results/
+playwright-report/
+playwright.config.ts
+vitest.config.mts
+.github/
+AGENTS.md
+docs/PERFORMANCE.md
+docs/DEPLOY.md
+.env*

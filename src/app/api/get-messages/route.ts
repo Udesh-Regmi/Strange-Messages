@@ -5,11 +5,9 @@ import UserModel from "@/model/User";
 import { User } from "next-auth";
 import mongoose from "mongoose";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(): Promise<Response> {
-  console.time("GetMessagesExecutionTime"); // Start timing
-
-  await dbConnect();
-
   const session = await getServerSession(authOptions);
   const user: User = session?.user as User;
 
@@ -26,8 +24,9 @@ export async function GET(): Promise<Response> {
     );
   }
 
+  await dbConnect();
+
   const userId = new mongoose.Types.ObjectId(user._id);
-  console.log("Get Messages for User ID:", userId);
 
   try {
     const userMessages = await UserModel.aggregate([
@@ -37,27 +36,15 @@ export async function GET(): Promise<Response> {
       { $group: { _id: '$_id', messages: { $push: '$messages' } } },
     ]);
 
-    if (!userMessages || userMessages.length === 0) {
-      console.warn("User not found in aggregate pipeline");
-      return Response.json(
-        {
-          success: false,
-          message: `User not found in aggregate pipeline`,
-        },
-        {
-          status: 404, // Use 404 for not found
-        }
-      );
-    }
+    const messages = userMessages?.[0]?.messages ?? [];
 
-    console.timeEnd("GetMessagesExecutionTime"); // End timing
     return Response.json(
       {
         success: true,
-        messages: userMessages[0].messages,
+        messages,
       },
       {
-        status: 200, // Use 200 for success
+        status: 200,
       }
     );
 

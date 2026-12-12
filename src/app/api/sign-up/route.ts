@@ -1,91 +1,49 @@
-import dbConnect from "@/lib/dbConnect";
-import UserModel from "@/model/User";
-import bcrypt from "bcryptjs";
-import { sendVerificationEmail } from "@/helpers/sendVerificationEmail";
+import { NextResponse } from "next/server";
+import { authService } from "@/modules/auth/auth.service";
+import { signUpSchema } from "@/modules/auth/auth.schemas";
+import { rateLimit, getClientIp } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/modules/auth/auth.constants";
 
 export async function POST(request: Request) {
-  await dbConnect();
   try {
-    const { username, email, password } = await request.json();
-    const existingUserVerifiedByUsername = await UserModel.findOne({
-      username,
-      isVerified: true,
+    const ip = getClientIp(request);
+    const limit = await rateLimit({
+      key: `sign-up:${ip}`,
+      ...RATE_LIMITS.signUp,
     });
-    if (existingUserVerifiedByUsername) {
-      return Response.json(
+
+    if (!limit.success) {
+      return NextResponse.json(
         {
           success: false,
-          message: "This username is already taken ",
+          message: "Too many sign-up attempts. Please try again shortly.",
         },
-        {
-          status: 400,
-        }
+        { status: 429 }
       );
     }
-    const existingUserByEmail = await UserModel.findOne({ email });
 
-    const verifyCode = Math.floor(100000 + Math.random() * 900000).toString();
-    if (existingUserByEmail) {
-      if (existingUserByEmail.isVerified) {
-        return Response.json(
-          { success: false, message: "User already exists with this email" },
-          { status: 400 }
-        );
-      } else {
-        const hashedPassword = await bcrypt.hash(password, 10);
-        existingUserByEmail.password = hashedPassword;
-        existingUserByEmail.verifyCode = verifyCode;
-        existingUserByEmail.verifyCodeExpiry = new Date(Date.now() + 3600000);
-        await existingUserByEmail.save();
-      }
-    } else {
-      const hashedPassword = await bcrypt.hash(password, 10);
-      const expiryDate = new Date();
-      expiryDate.setHours(expiryDate.getHours() + 1);
-      const newUser = new UserModel({
-        username,
-        email,
-        password: hashedPassword,
-        verifyCode,
-        verifyCodeExpiry: expiryDate,
-        isVerified: false,
-        isAcceptingMessage: true,
-        messages: [],
-      });
-      await newUser.save();
+    const body = await request.json();
+    const parsed = signUpSchema.safeParse(body);
+
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message ?? "Invalid input";
+      return NextResponse.json(
+        { success: false, message },
+        { status: 400 }
+      );
     }
 
-    //send verification Email
-    const emailResponse = await sendVerificationEmail(
-      email,
-      username,
-      verifyCode
+    const result = await authService.registerUser(parsed.data);
+
+    return NextResponse.json(
+      { success: result.success, message: result.message },
+      { status: result.status }
     );
-    console.log(emailResponse)
-    if (!emailResponse.success) {
-      return Response.json(
-        { success: false, message: emailResponse.message },
-        { status: 500 }
-      );
-    } else {
-      return Response.json(
-        {
-          success: true,
-          message: "User Registered Successfully , Please verify your Email",
-        },
-        { status: 201 }
-      );
-    }
-  } catch (err) {
-    console.error(`Error registering User ${err}`);
-    return Response.json(
-      {
-        success: false,
-        message: "Error Registering User",
-      },
-      {
-        status: 500,
-      }
+  } catch (error) {
+    console.error(`Error registering user: ${error}`);
+    return NextResponse.json(
+      { success: false, message: "Error registering user" },
+      { status: 500 }
     );
   }
 }

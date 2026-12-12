@@ -1,45 +1,76 @@
 import { connectToDatabase } from "@/lib/db";
 import { NextResponse } from "next/server";
-import BirthdayWish from "@/model/birthdayModel";
+import Wish from "@/model/wishModel";
+import { getCurrentSession } from "@/modules/safety/session";
+import { ensurePublicId } from "@/modules/wishes/wish.service";
+import {
+  toOwnerView,
+  toPublicView,
+} from "@/modules/wishes/wish.presenter";
 
-export async function GET(request: Request) {
+export const dynamic = "force-dynamic";
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ user: string }> }
+) {
   try {
-    // Connect to database
     await connectToDatabase();
-    const createdBy = request.url.split("/")[5];
-    // console.log("========================================================");
-    if (createdBy) {
-      const birthdayWishes = await BirthdayWish.find({ createdBy }).sort({
-        createdAt: -1,
-      }); // Sort by creation date, descending
-      // console.log(birthdayWishes)
+    const { user: createdBy } = await params;
 
-      if (birthdayWishes.length === 0) {
-        return NextResponse.json(
-          {
-            message: `No birthday wishes found for user with createdBy: ${createdBy}`,
-          },
-          { status: 404 }
-        );
-      }
-      const wishes= birthdayWishes.map((wish)=>{
-
-        return{
-            wishId:wish.wishId,
-            recipientName:wish.recipientName,
-            date:wish.createdAt,
-            image: wish.imageUrls[0]
-        }
-
-      })
-       
-
-      return NextResponse.json(wishes) ;
+    if (!createdBy) {
+      return NextResponse.json([]);
     }
+
+    // Owner (dashboard) sees the full owner view of their own wishes.
+    // Everyone else only ever receives public DTOs — no names, no
+    // relationship, no share ids (presenter allow list).
+    const session = await getCurrentSession();
+    const viewerUsername =
+      (session?.user as { username?: string } | undefined)?.username ?? null;
+    const isOwner = viewerUsername === createdBy;
+
+    if (isOwner) {
+      const wishes = await Wish.find({ createdBy })
+        .sort({ createdAt: -1 })
+        .lean();
+      const { SavedItemModel } = await import("@/modules/saved/saved.model");
+      const views = [];
+      for (const wish of wishes) {
+        if (wish.visibility === "community" && !wish.publicId) {
+          wish.publicId = (await ensurePublicId(wish)) ?? wish.publicId;
+        }
+        const savesCount = await SavedItemModel.countDocuments({
+          targetType: "wish",
+          targetId: { $in: [wish.wishId, wish.publicId].filter(Boolean) },
+        });
+        views.push(toOwnerView({ ...wish, savesCount }));
+      }
+      return NextResponse.json(views);
+    }
+
+    const wishes = await Wish.find({
+      createdBy,
+      visibility: "community",
+      isHiddenByReports: { $ne: true },
+      publicId: { $exists: true, $ne: null },
+      $or: [
+        { scheduledFor: { $exists: false } },
+        { scheduledFor: null },
+        { scheduledFor: { $lte: new Date() } },
+      ],
+    })
+      .select(
+        "publicId description occassion imageUrls includeOccasionInPublic includePhotoInPublic celebrationPresetId lovesCount createdAt"
+      )
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return NextResponse.json(wishes.map(toPublicView).filter(Boolean));
   } catch (error) {
-    console.error("Error fetching birthday wishes:", error);
+    console.error("Error fetching wishes:", error);
     return NextResponse.json(
-      { message: "Error fetching birthday wishes" },
+      { message: "Error fetching wishes" },
       { status: 500 }
     );
   }
